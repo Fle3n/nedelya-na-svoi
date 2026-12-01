@@ -1,5 +1,5 @@
 // Офлайн-режим: после первого открытия игра работает без интернета (детский дом, электричка, плохая связь).
-const CACHE = 'nedelya-v5';
+const CACHE = 'nedelya-v6';
 const FILES = [
   './',
   'index.html',
@@ -18,6 +18,7 @@ const FILES = [
   'js/autoplay.js',
   'js/weekplan.js',
   'js/album.js',
+  'js/qr.js',
   'js/app.js',
   'manifest.webmanifest',
   'icons/icon.svg',

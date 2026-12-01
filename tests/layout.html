@@ -13,12 +13,13 @@
 </head>
 <body>
   <h1>Вёрстка на телефонах, планшетах, ноутбуке и ПК</h1>
-  <p>На каждом размере экрана игра проходит все экраны и окна: главная, настройка, неделя, магазин по всем отделам, кухня, окна еды и готовки, ситуация, итоги дня и недели, наставник, итоги группы, меню, правила и крупный шрифт. На каждом шаге проверяется:</p>
+  <p>На каждом размере экрана игра проходит все экраны и окна: главная, настройка, неделя, магазин по всем отделам, кухня, окна еды и готовки, ситуация, итоги дня и недели, наставник, итоги группы, список покупок, наклейки, страница для фонда, меню, правила, крупный шрифт и все 9 шагов тура. На каждом шаге проверяется:</p>
   <ul>
     <li>нет горизонтальной прокрутки и ничего не вылезает за край экрана;</li>
     <li>текст не вылезает из кнопок;</li>
     <li>на телефоне и планшете кнопки не меньше 36 px, чтобы попадать пальцем;</li>
-    <li>нижняя панель не закрывает конец страницы.</li>
+    <li>нижняя панель и карточка тура не закрывают конец страницы и окна;</li>
+    <li>контраст текста не ниже WCAG 2.1 AA: 4,5 : 1, для крупного текста 3 : 1 (тур — в светлой и тёмной теме).</li>
   </ul>
   <p id="summary">Запуск…</p>
   <table><tbody id="log"></tbody></table>
@@ -48,7 +49,7 @@
     const vh = w.innerHeight;
     const add = (msg) => { if (!issues.some((x) => x.msg === msg)) issues.push({ step, msg }); };
     if (d.documentElement.scrollWidth > vw + 1) add(`горизонтальная прокрутка: ширина страницы ${d.documentElement.scrollWidth} при экране ${vw}`);
-    for (const el of d.querySelectorAll('#app *, #modal-root *')) {
+    for (const el of d.querySelectorAll('#app *, #modal-root *, .tour *')) {
       if (el.closest('svg, .tabs, .table-wrap, .site-nav')) continue; // эти полосы прокручиваются вбок нарочно
       const st = w.getComputedStyle(el);
       if (st.display === 'none' || st.visibility === 'hidden') continue;
@@ -81,6 +82,74 @@
     if (modal && modal.getBoundingClientRect().bottom > vh + 1) add(`окно не помещается по высоте: ${describe(modal)}`);
   }
 
+  // Контраст текста по WCAG 2.1 AA: 4,5 : 1 для обычного текста, 3 : 1 для крупного (от 24 px или от 18,66 px жирным).
+  // Цвет фона ищем вверх по родителям с учётом полупрозрачности. Неактивные кнопки WCAG не проверяет — пропускаем.
+  // rgb(…)/rgba(…) — каналы 0–255; color(srgb …) (так браузер отдаёт color-mix) — каналы 0–1
+  const parseRGBA = (s) => {
+    const m = (s.match(/[\d.]+/g) || [0, 0, 0, 0]).map(Number);
+    const k = /^color\(srgb/.test(s) ? 255 : 1;
+    return [m[0] * k, m[1] * k, m[2] * k, m[3] === undefined ? 1 : m[3]];
+  };
+  const lum = ([r, g, b]) => [r, g, b].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const over = (top, under) => { const a = top[3]; return [0, 1, 2].map((i) => top[i] * a + under[i] * (1 - a)).concat(1); };
+  function contrastAudit(w, d, step, issues) {
+    const add = (msg) => { if (!issues.some((x) => x.msg === msg)) issues.push({ step, msg }); };
+    const pageBg = parseRGBA(w.getComputedStyle(d.body).backgroundColor);
+    const bgOf = (el) => {
+      const layers = [];
+      for (let e = el; e && e.nodeType === 1; e = e.parentElement) {
+        const st = w.getComputedStyle(e);
+        if (st.backgroundImage && st.backgroundImage !== 'none') return null; // градиент или картинка — не считаем
+        const c = parseRGBA(st.backgroundColor);
+        if (c[3] > 0) { layers.push(c); if (c[3] >= 1) break; }
+      }
+      let bg = pageBg[3] ? pageBg : [255, 255, 255, 1];
+      for (let i = layers.length - 1; i >= 0; i--) bg = over(layers[i], bg);
+      return bg;
+    };
+    for (const el of d.querySelectorAll('#app *, #modal-root *, .tour *')) {
+      if (el.closest('svg, [disabled], .print-root')) continue;
+      const own = Array.from(el.childNodes).some((n) => n.nodeType === 3 && n.textContent.trim());
+      if (!own) continue;
+      const st = w.getComputedStyle(el);
+      if (st.display === 'none' || st.visibility === 'hidden') continue;
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height) continue;
+      let opacity = 1;
+      for (let e = el; e && e.nodeType === 1; e = e.parentElement) opacity *= parseFloat(w.getComputedStyle(e).opacity);
+      const bg = bgOf(el);
+      if (!bg) continue;
+      const fg = over((() => { const c = parseRGBA(st.color); c[3] *= opacity; return c; })(), bg);
+      const [l1, l2] = [lum(fg), lum(bg)].sort((a, b) => b - a);
+      const ratio = (l1 + 0.05) / (l2 + 0.05);
+      const size = parseFloat(st.fontSize);
+      const large = size >= 24 || (size >= 18.66 && parseInt(st.fontWeight, 10) >= 700);
+      const need = large ? 3 : 4.5;
+      if (ratio < need - 0.005) add(`контраст ${ratio.toFixed(2)} : 1 (нужно ${need}): ${describe(el)}`);
+    }
+  }
+
+  // Тур за 2 минуты: карточка внизу не закрывает нижнюю панель, окна и конец страницы
+  function tourAudit(w, d, step, issues) {
+    const add = (msg) => { if (!issues.some((x) => x.msg === msg)) issues.push({ step, msg }); };
+    const t = d.querySelector('.tour-in');
+    if (!t) { add('нет карточки тура'); return; }
+    const tr = t.getBoundingClientRect();
+    const vh = w.innerHeight;
+    if (tr.bottom > vh + 1) add('карточка тура ниже края экрана');
+    if (tr.height > vh * 0.45) add(`карточка тура занимает ${Math.round((tr.height / vh) * 100)}% высоты экрана`);
+    const bar = d.querySelector('.actionbar');
+    if (bar && bar.getBoundingClientRect().bottom > tr.top + 1) add('нижняя панель заходит под карточку тура');
+    const m = d.querySelector('.modal');
+    if (m) {
+      const r = m.getBoundingClientRect();
+      if (r.bottom > tr.top + 1) add('окно заходит под карточку тура');
+      if (r.top < -1) add('верх окна уходит за экран');
+    }
+    const need = (bar ? bar.offsetHeight : 0) + d.querySelector('.tour').offsetHeight;
+    if (parseFloat(w.getComputedStyle(d.getElementById('app')).paddingBottom) < need) add('карточка тура может закрыть конец страницы');
+  }
+
   async function runSize([name, width, height, touch]) {
     const issues = [];
     const stage = document.getElementById('stage');
@@ -101,7 +170,7 @@
     w.addEventListener('error', (e) => errors.push(e.message));
     await w.document.fonts.ready;
     const A = () => w.NNS.app.actions, ui = () => w.NNS.app.ui, G = w.NNS.engine;
-    const check = async (step) => { await sleep(30); audit(w, d, step, touch, issues); };
+    const check = async (step) => { await sleep(30); audit(w, d, step, touch, issues); contrastAudit(w, d, step, issues); };
     let steps = 0;
     const doStep = async (step, fn) => { steps++; try { if (fn) fn(); await check(step); } catch (e) { issues.push({ step, msg: 'ошибка: ' + e.message }); } };
 
@@ -140,6 +209,22 @@
     await doStep('крупный шрифт: итоги недели', () => A().go({ to: 'final' }));
     await doStep('крупный шрифт: главная', () => A().go({ to: 'home' }));
     A().big();
+    for (const theme of ['light', 'dark']) for (let n = 1; n <= 9; n++) {
+      const step = `тур, шаг ${n}${theme === 'dark' ? ', тёмная тема' : ''}`;
+      f.src = `../index.html?tour=${n}`;
+      await new Promise((r) => f.addEventListener('load', r, { once: true }));
+      const tw = f.contentWindow, td = f.contentDocument;
+      tw.print = () => {};
+      tw.addEventListener('error', (e) => errors.push(e.message));
+      const st = td.createElement('style');
+      st.textContent = still.textContent;
+      td.head.appendChild(st);
+      td.documentElement.dataset.theme = theme;
+      await tw.document.fonts.ready;
+      steps++;
+      await sleep(30);
+      try { audit(tw, td, step, touch, issues); tourAudit(tw, td, step, issues); contrastAudit(tw, td, step, issues); } catch (e) { issues.push({ step, msg: 'ошибка: ' + e.message }); }
+    }
     if (errors.length) issues.push({ step: 'весь проход', msg: 'ошибки JavaScript: ' + errors.join(' | ') });
     report.push({ name, width, height, steps, issues });
     const row = document.createElement('tr');

@@ -213,12 +213,96 @@
       click('[data-act="print"][data-what="cheatsheet"]');
       click('[data-act="print"][data-what="worksheet"]');
     });
+    step('наставник: QR-код, ссылка-приглашение, плакат и текст для чата', () => {
+      const svg = q('#invite .invite-qr svg.qr');
+      if (!svg) throw new Error('нет QR-кода');
+      const seed = app().ui.mentorSeed;
+      const link = app().joinLink(seed, app().ui.mentorRegion);
+      if (!link.includes('?week=' + encodeURIComponent(seed)) || !link.includes('&region=86000000000')) throw new Error('ссылка ' + link);
+      if (!q('.invite-link').textContent.includes('region=86000000000')) throw new Error('ссылка на экране не та');
+      // QR на экране — это та же ссылка (сравниваем с тем, что нарисует генератор)
+      const want = w.NNS.qr.svg(link).match(/ d="([^"]+)"/)[1];
+      if (svg.querySelector('path').getAttribute('d') !== want) throw new Error('QR не совпадает со ссылкой');
+      const text = app().inviteText();
+      if (!text.includes(link) || !text.includes(seed)) throw new Error('текст для чата без ссылки или кода');
+      click('[data-act="invitecopy"]');
+      click('[data-act="print"][data-what="poster"]');
+      const pr = d.getElementById('print-root');
+      if (!pr.querySelector('.poster svg.qr') || !pr.textContent.includes(seed)) throw new Error('плакат без QR или кода');
+      return `${link.length} символов, QR версии ${w.NNS.qr.encode(link).version}`;
+    });
+    step('озвучка: текст ситуации собирается целиком', () => {
+      const btns = qa('[data-act="speak"]').length;
+      return `русский голос ${btns || w.speechSynthesis && w.speechSynthesis.getVoices().some((v) => /^ru/i.test(v.lang)) ? 'есть' : 'не найден — кнопок нет'}`;
+    });
     step('крупный шрифт', () => { click('[data-act="big"]'); if (!d.body.classList.contains('big')) throw new Error('нет класса'); click('[data-act="big"]'); });
     step('сохранение в localStorage', () => {
       const raw = w.localStorage.getItem('nns-save-v1');
       if (!raw || !JSON.parse(raw).finished) throw new Error('не сохранилось');
     });
     step('нет ошибок JavaScript', () => { if (errors.length) throw new Error(errors.join(' | ')); });
+
+    // Отдельные загрузки страницы: ссылка-приглашение и тур
+    const open = async (url) => {
+      const fr = document.createElement('iframe');
+      fr.title = url;
+      document.body.appendChild(fr);
+      fr.src = url;
+      await new Promise((r) => fr.addEventListener('load', r, { once: true }));
+      await sleep(50);
+      fr.contentWindow.print = () => {};
+      return fr;
+    };
+    try { w.localStorage.removeItem('nns-save-v1'); } catch (e) {}
+    {
+      const fr = await open('../index.html?week=%D1%82%D0%B5%D1%81%D1%82-77&region=86000000000');
+      const ww = fr.contentWindow, dd = fr.contentDocument;
+      step('приглашение по QR: код недели и регион подставились', () => {
+        if (ww.NNS.app.ui.screen !== 'setup') throw new Error('экран ' + ww.NNS.app.ui.screen);
+        if (dd.querySelector('#seed').value !== 'ТЕСТ-77') throw new Error('код ' + dd.querySelector('#seed').value);
+        if (dd.querySelector('#region').value !== '86000000000') throw new Error('регион ' + dd.querySelector('#region').value);
+        if (!dd.querySelector('.note') || !dd.querySelector('.note').textContent.includes('ТЕСТ-77')) throw new Error('нет подсказки про код наставника');
+        if (ww.location.search) throw new Error('адрес не очищен: ' + ww.location.search);
+        dd.querySelector('[data-act="start"]').click();
+        if (ww.NNS.app.game.seed !== 'ТЕСТ-77' || ww.NNS.app.game.region !== '86000000000') throw new Error('игра началась не с тем кодом');
+      });
+      step('приглашение: событие дня то же, что у всей группы', () => {
+        const g1 = ww.NNS.engine.newGame({ region: '86000000000', hero: 'anya', level: 'normal', seed: 'ТЕСТ-77' });
+        if (JSON.stringify(g1.plan) !== JSON.stringify(ww.NNS.app.game.plan)) throw new Error('план недели отличается');
+      });
+      fr.remove();
+    }
+    {
+      const fr = await open('../index.html?tour=1');
+      const dd = fr.contentDocument;
+      step('тур: первый шаг', () => {
+        const t = dd.querySelector('.tour');
+        if (!t) throw new Error('нет карточки тура');
+        if (!t.textContent.includes('1 из 9')) throw new Error(t.textContent.slice(0, 60));
+        const next = t.querySelector('.btn.primary').getAttribute('href');
+        if (next !== '?demo=shop&tour=2') throw new Error('дальше: ' + next);
+        if (!dd.body.classList.contains('touring')) throw new Error('нет отступа под тур');
+      });
+      fr.remove();
+    }
+    for (let n = 2; n <= 9; n++) {
+      const fr = await open(`../index.html?tour=${n}`);
+      const ww = fr.contentWindow, dd = fr.contentDocument;
+      const errs = [];
+      ww.addEventListener('error', (e) => errs.push(e.message));
+      step(`тур: шаг ${n}`, () => {
+        const t = dd.querySelector('.tour');
+        if (!t || !t.textContent.includes(`${n} из 9`)) throw new Error('нет карточки');
+        if (!ww.NNS.app.ui.screen) throw new Error('нет экрана');
+        if (n === 4 && !(ww.NNS.app.ui.modal && ww.NNS.app.ui.modal.type === 'event')) throw new Error('нет ситуации');
+        if (n === 4) { const txt = ww.NNS.app.speechText('event'); if (!txt.includes(ww.NNS.app.ui.modal.ev.title) || !txt.includes('Варианты')) throw new Error('текст для озвучки: ' + txt.slice(0, 60)); }
+        if (n === 6 && !dd.querySelector('#invite .qr')) throw new Error('нет QR наставника');
+        if (n === 9 && !t.querySelector('a[href="./"].btn.primary')) throw new Error('нет кнопки «Сыграть самому»');
+        if (errs.length) throw new Error(errs.join(' | '));
+        return ww.NNS.app.ui.screen;
+      });
+      fr.remove();
+    }
 
     window.__uiResults = { failures, errors };
     const s = document.getElementById('summary');

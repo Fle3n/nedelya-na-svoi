@@ -26,7 +26,21 @@
   }
   const pref = Object.assign({ big: false, region: RF, hero: 'anya', level: 'normal' }, readJSON(PREF_KEY) || {});
   const params = new URLSearchParams(location.search);
-  const demo = params.get('demo'); // ?demo=day|event|shop|kitchen|meal|final|mentor|group — для скриншотов и показа, сохранение не трогает
+  // Тур за 2 минуты для жюри и фонда: …/?tour=1. Каждый шаг — демо-экран со своей ссылкой и подписью внизу.
+  const REGIONS_N = N.prices.regions.length - 1;
+  const TOUR = [
+    { demo: 'home', title: 'Неделя на свои за 2 минуты', text: `Игра-тренажёр для программы «Готовим будущее»: подросток из детского дома проживает первую неделю самостоятельной жизни на настоящих ценах своего региона. ${REGIONS_N} регионов, цены Росстата.` },
+    { demo: 'shop', title: 'Магазин на ценах региона', text: `${N.products.length} продуктов по средним ценам Росстата, цена за килограмм и акции каждый день. Не все акции выгодны.` },
+    { demo: 'meal', title: 'Кухня и сроки годности', text: `${N.recipes.length} простых рецепта. Готовить выгодно сразу на несколько дней, продукты портятся, а кафе бьёт по бюджету.` },
+    { demo: 'event', title: 'Жизненные ситуации', text: `${N.events.length} ситуаций: друг зовёт в бургерную, сосед просит в долг, отключили свет. Правильных ответов несколько, ситуацию можно послушать.` },
+    { demo: 'final', title: 'Чек недели', text: 'Звёзды по шести показателям, советы на цифрах региона, наклейки за полезные привычки и короткий код итога для наставника.' },
+    { demo: 'mentor', title: 'Готовое занятие на 45 минут', text: 'План занятия, вопросы для разбора и плакат с QR-кодом: группа заходит в игру с одним кодом недели, поэтому итоги честно сравниваются.', focus: '#invite' },
+    { demo: 'group', title: 'Измеримый результат', text: 'Ребята присылают коды итогов в чат. Наставник видит средний результат, слабые места группы и прирост во второй попытке.' },
+    { demo: 'list', title: 'Из игры в жизнь', text: 'Настоящий список покупок и меню на неделю по ценам региона: домашнее задание после занятия.' },
+    { demo: 'fund', title: 'Для фонда', text: 'Внедрение за один день: статический сайт без сервера и персональных данных. Ниже — что в игре настоящее и план пилота.' },
+  ];
+  const tourStep = Math.min(TOUR.length, Math.max(0, parseInt(params.get('tour'), 10) || 0));
+  const demo = params.get('demo') || (tourStep ? TOUR[tourStep - 1].demo : null); // ?demo=day|event|shop|kitchen|meal|final|mentor|group — для скриншотов и показа, сохранение не трогает
   if (demo) pref.region = params.get('region') || '22000000000';
   let game = demo ? (['home', 'setup'].includes(demo) ? null : demoGame(demo)) : (function () {
     const s = readJSON(SAVE_KEY);
@@ -63,6 +77,18 @@
     plan: { region: pref.region, hero: pref.hero, level: pref.level, ticks: {} },
   };
   function saveGroup() { if (!demo) writeJSON(GROUP_KEY, ui.group.text || null); }
+
+  // Приглашение от наставника: …/?week=КОД&region=… (QR-код на плакате или ссылка в чате).
+  // Сразу открывается настройка недели с кодом группы и регионом, а адрес очищается — чтобы обновление страницы не сбрасывало игру.
+  const joinSeed = !demo && params.get('week') ? G.normCode(params.get('week')).slice(0, 12) : '';
+  if (joinSeed) {
+    ui.setup.seed = joinSeed;
+    const reg = params.get('region');
+    if (reg && N.prices.regions.some((r) => r.code === reg)) ui.setup.region = reg;
+    ui.joined = joinSeed;
+    ui.screen = 'setup';
+    try { history.replaceState(null, '', location.pathname); } catch (e) { /* адрес не меняется */ }
+  }
 
   // ---------- утилиты ----------
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -103,6 +129,8 @@
     users: '<circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19.5c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><path d="M15.5 5.6a3 3 0 0 1 0 5.8M17.5 14.7c1.6.6 2.7 2.2 3 4.8"/>',
     trash: '<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5"/>',
     star: '<path d="M12 2.8l2.75 5.95 6.5.75-4.82 4.43 1.3 6.42L12 17.1l-5.73 3.25 1.3-6.42L2.75 9.5l6.5-.75z"/>',
+    sound: '<path d="M3.5 9.5h3.8L12 5.5v13l-4.7-4H3.5z"/><path d="M15.5 9.2a4 4 0 0 1 0 5.6M18.2 6.6a7.6 7.6 0 0 1 0 10.8"/>',
+    stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="1"/>',
   };
   const icon = (name, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${ICONS[name]}</svg>`;
   function face(m) {
@@ -152,6 +180,74 @@
     if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(ok, fallback);
     else fallback();
   }
+
+  // Ссылка-приглашение для группы: код недели и регион подставятся сами
+  function joinLink(seed, region) {
+    const base = /^https?:$/.test(location.protocol) ? location.origin + location.pathname.replace(/index\.html$/, '') : 'https://fle3n.github.io/nedelya-na-svoi/';
+    return `${base}?week=${encodeURIComponent(seed)}&region=${encodeURIComponent(region)}`;
+  }
+  // Ссылку на экране и на плакате показываем с буквами, а не %D0%97… (в QR-коде и в чате — закодированная)
+  const readable = (link) => { try { return decodeURI(link); } catch (e) { return link; } };
+  function inviteText() {
+    return [
+      'Занятие «Неделя на свои»: проживаем первую неделю самостоятельной жизни на ценах нашего региона.',
+      `1. Открой ссылку: ${joinLink(ui.mentorSeed, ui.mentorRegion)}`,
+      `2. Выбери героя и нажми «Начать неделю». Код недели ${ui.mentorSeed} уже подставлен.`,
+      '3. В конце недели нажми «Отправить наставнику» и пришли код итога сюда.',
+    ].join('\n');
+  }
+
+  // ---------- озвучка ----------
+  // Ситуации, правила и советы можно послушать: голос браузера (Web Speech API), без интернета на большинстве телефонов.
+  // Кнопка появляется, только если в системе есть русский голос: иначе текст прочитал бы английский голос.
+  const speech = 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window ? window.speechSynthesis : null;
+  let ruVoice = null;
+  let speaking = '';
+  function pickVoice() {
+    const vs = speech.getVoices() || [];
+    const ru = vs.filter((v) => /^ru([-_]|$)/i.test(v.lang || ''));
+    ruVoice = ru.find((v) => v.localService) || ru[0] || null;
+  }
+  if (speech) {
+    try { pickVoice(); } catch (e) { ruVoice = null; }
+    // голоса загружаются не сразу — как только русский появился, показываем кнопки
+    const onVoices = () => { const had = !!ruVoice; try { pickVoice(); } catch (e) { ruVoice = null; } if (!had && ruVoice) render(); };
+    if (speech.addEventListener) speech.addEventListener('voiceschanged', onVoices); else speech.onvoiceschanged = onVoices;
+  }
+  function stopSpeech() {
+    if (!speaking) return;
+    speaking = '';
+    try { speech.cancel(); } catch (e) { /* нечего останавливать */ }
+  }
+  function speechText(key) {
+    if (key === 'event' && ui.modal && ui.modal.ev) {
+      const ev = ui.modal.ev;
+      if (ui.modal.done) return `${ev.title}. ${ui.modal.done.result || ''}`;
+      return `${ev.title}. ${ev.text} Варианты: ${ev.choices.map((c, i) => `${i + 1}: ${c.label}`).join('. ')}.`;
+    }
+    if (key === 'intro' && game) return `${G.H[game.hero].name} начинает жить ${game.hero === 'anya' ? 'сама' : 'сам'}. ${G.H[game.hero].text} Бюджет на еду — ${G.fmtNum(game.budget)} рублей на семь дней.`;
+    if (key === 'tips' && game) return `Что можно сделать лучше. ${G.report(game).tips.join(' ')}`;
+    if (key === 'rules') return Array.from(document.querySelectorAll('.modal .steps li')).map((li) => li.textContent.replace(/\s+/g, ' ').trim()).join('. ');
+    return '';
+  }
+  function speak(key) {
+    if (!speech || !ruVoice) return;
+    if (speaking === key) { stopSpeech(); render(); return; }
+    stopSpeech();
+    const text = speechText(key).replace(/₽/g, ' рублей').replace(/«|»/g, '');
+    if (!text) return;
+    const u = new window.SpeechSynthesisUtterance(text);
+    u.voice = ruVoice;
+    u.lang = ruVoice.lang;
+    u.rate = 0.95;
+    u.onend = u.onerror = () => { if (speaking === key) { speaking = ''; render(); } };
+    speaking = key;
+    speech.speak(u);
+    render();
+  }
+  const speakBtn = (key) => (speech && ruVoice
+    ? `<button class="btn small speak" data-act="speak" data-key="${key}" aria-pressed="${speaking === key}">${icon(speaking === key ? 'stop' : 'sound')}${speaking === key ? 'Остановить' : 'Послушать'}</button>`
+    : '');
   // Номер попытки для этого кода недели — чтобы наставник сравнил первую и повторную игру
   function markAttempt() {
     if (!game || game.attempt || demo) return;
@@ -289,6 +385,7 @@
           <button class="link-card" data-act="go" data-to="list"><b>Список покупок на неделю</b><span>Настоящий список и меню на 7 дней по ценам твоего региона. Можно распечатать.</span>${icon('arrow')}</button>
           <button class="link-card" data-act="go" data-to="album"><b>Альбом наклеек</b><span>${N.album.LIST.length} наклеек за то, что пригодится в жизни: суп впрок, ноль отходов, резерв.</span>${icon('arrow')}</button>
           <button class="link-card" data-act="go" data-to="fund"><b>Для фонда</b><span>Польза, внедрение за день, как считаются звёзды и бюджеты.</span>${icon('arrow')}</button>
+          <a class="link-card" href="?tour=1"><b>Тур за 2 минуты</b><span>Главное об игре по шагам: для фонда, жюри и наставников.</span>${icon('arrow')}</a>
         </div>
       </section>
       ${footer()}`;
@@ -318,6 +415,7 @@
     return `
       ${siteHead('play')}
       <h1 class="page-h">Новая неделя</h1>
+      ${ui.joined && ui.joined === s.seed ? `<div class="note" style="margin-top:0.75rem">Код недели от наставника <b class="mono">${esc(s.seed)}</b> уже подставлен, регион выбран. Выбери героя и начинай.</div>` : ''}
       <section class="sec">${sec(1, 'Кто ты')}<div class="choice-grid">${heroes}</div></section>
       <section class="sec">
         ${sec(2, 'Где живёшь')}
@@ -343,6 +441,7 @@
         <p class="label">${esc(regionName(s.region))} · код недели ${esc(s.seed)}</p>
         <h1>${esc(h.name)} начинает жить сам${she ? 'а' : ''}</h1>
         <p class="lead">${esc(h.text)} Первая неделя без воспитателей и общей столовой. Холодильник пустой, есть только соль и специи.</p>
+        ${speakBtn('intro')}
       </section>
       <div class="receipt-wrap"><div class="receipt">
         <div class="r-center r-shop">Условия недели</div>
@@ -565,7 +664,7 @@
         <div class="week" role="img" aria-label="Калории по дням">${week}</div>
         <div class="legend"><span>норма есть</span><span class="l-low">меньше 90%</span><span class="l-norm">норма</span></div>
       </section>
-      <section class="sec">${sec(2, 'Что можно сделать лучше')}<ol class="tips">${r.tips.map((t) => `<li><span>${esc(t)}</span></li>`).join('')}</ol></section>
+      <section class="sec">${sec(2, 'Что можно сделать лучше')}<ol class="tips">${r.tips.map((t) => `<li><span>${esc(t)}</span></li>`).join('')}</ol>${speakBtn('tips')}</section>
       <section class="sec">${sec(3, 'Сколько стоят 10 г белка', esc(regionName(s.region)))}
         <p class="small muted">Белок нужен каждый день, и это самая дорогая часть рациона. Вот где он дешевле.</p>
         <div>${bars}</div>
@@ -583,6 +682,7 @@
     const m = N.mentor;
     const rank = G.proteinRanking(ui.mentorRegion).slice(0, 5);
     const vf = G.vfRanking(ui.mentorRegion).slice(0, 4);
+    const link = joinLink(ui.mentorSeed, ui.mentorRegion);
     return `
       ${siteHead('mentor')}
       ${pageTitle('Для наставника', 'Занятие на 45 минут', 'Подростки сами планируют неделю питания на реальные цены своего региона и видят последствия решений. Без регистрации и персональных данных, на любом телефоне и на проекторе.', bigBtn())}
@@ -592,11 +692,24 @@
       <section class="sec">${sec(2, 'План занятия', '45 минут')}
         <div class="timeline">${m.lesson.map((l) => `<div class="lesson-step"><div class="min">${l.min}<small>мин</small></div><div><b>${esc(l.title)}</b><p>${esc(l.text)}</p></div></div>`).join('')}</div>
       </section>
-      <section class="sec">${sec(3, 'Код недели для группы')}
-        <p class="small muted">Попросите всех ввести этот код при старте. События и акции совпадут у всей группы, и итоги можно честно сравнить.</p>
-        <div class="code-box" aria-live="polite">${esc(ui.mentorSeed)}</div>
-        <div class="row wrap" style="margin-top:0.75rem"><button class="btn small" data-act="newseed">${icon('repeat')}Другой код</button>
-          <button class="btn small primary" data-act="playseed">Начать игру с этим кодом</button></div>
+      <section class="sec" id="invite">${sec(3, 'Пригласить группу', 'один код недели')}
+        <p class="small muted">У всей группы будут одни и те же события и акции, поэтому итоги можно честно сравнить. Ребята наводят камеру на QR-код или открывают ссылку из чата — код недели и регион подставятся сами.</p>
+        <label for="mentor-region" class="label" style="display:block;margin:0.9rem 0 0.35rem">Регион группы</label>
+        <select id="mentor-region" class="field" data-change="mentorRegion">${regionOptions(ui.mentorRegion)}</select>
+        <div class="invite">
+          <div class="invite-qr">${N.qr.svg(link, { label: `QR-код: игра с кодом недели ${ui.mentorSeed}` })}</div>
+          <div class="invite-info">
+            <span class="label">Код недели</span>
+            <div class="code-box" aria-live="polite">${esc(ui.mentorSeed)}</div>
+            <p class="invite-link mono">${esc(readable(link))}</p>
+          </div>
+        </div>
+        <div class="row wrap" style="margin-top:0.75rem">
+          <button class="btn small primary" data-act="print" data-what="poster">${icon('print')}Плакат с QR-кодом</button>
+          <button class="btn small" data-act="invitecopy">${icon('copy')}Текст для чата группы</button>
+          <button class="btn small" data-act="newseed">${icon('repeat')}Другой код</button>
+          <button class="btn small" data-act="playseed">Сыграть самому</button>
+        </div>
       </section>
       <section class="sec">${sec(4, 'Итоги группы')}
         <p class="small muted">После игры каждый присылает вам код итога. Вставьте коды или всю переписку из чата: увидите средний результат, слабые места группы и темы для разбора. Можно сравнить первую и повторную попытку.</p>
@@ -606,7 +719,7 @@
         <ol class="qlist">${m.questions.map((q) => `<li><span>${esc(q)}</span></li>`).join('')}</ol>
       </section>
       <section class="sec">${sec(6, 'Шпаргалка цен региона')}
-        <select class="field" data-change="mentorRegion" aria-label="Регион для шпаргалки">${regionOptions(ui.mentorRegion)}</select>
+        <p class="small muted">${esc(regionName(ui.mentorRegion))}. Регион меняется в разделе «Пригласить группу».</p>
         <div class="cheat">
           <div><div class="label">Дешёвый белок, цена 10 г</div><ol>${rank.map((x) => `<li><span>${esc(shortName(x.pid))}${x.animal ? '' : ' (растит.)'}</span><span>${rub(x.rubPer10g)}</span></li>`).join('')}</ol></div>
           <div><div class="label">Дешёвые овощи и фрукты, за кг</div><ol>${vf.map((x) => `<li><span>${esc(x.name)}</span><span>${rub(x.rubPerKg)}</span></li>`).join('')}</ol></div>
@@ -835,8 +948,36 @@
           <li><b>Без интернета</b><span>После первого открытия работает офлайн и ставится на главный экран телефона.</span></li>
         </ol>
       </section>
+      <section class="sec">${sec(5, 'Что в игре настоящее, а что условно')}
+        <div class="truth">
+          <div><span class="st ok">Настоящее</span>
+            <ul>
+              <li>Цены ${N.products.length} продуктов по ${REGIONS_N} регионам — средние цены Росстата ${esc(N.prices.period)}</li>
+              <li>Нормы калорий и белка — МР 2.3.1.0253-21 Роспотребнадзора, овощи и фрукты — 400 г в день по рекомендации ВОЗ.</li>
+              <li>Калорийность и белок продуктов — справочные значения на 100 г, рецепты — обычные домашние блюда с граммовкой.</li>
+              <li>Бюджет «Обычно» проверен: «разумный игрок» укладывается в него в каждом регионе и ест по норме.</li>
+            </ul></div>
+          <div><span class="st amber">Условно</span>
+            <ul>
+              <li>Ситуации и акции придуманы, но типичны для первой самостоятельной жизни. Суммы в них считаются по ценам региона.</li>
+              <li>Настроение — игровая модель: падает от пропусков еды и голода, растёт от сытости, овощей и вкусняшек.</li>
+              <li>В конкретном магазине цены отличаются от средних по региону. Поэтому игра учит оставлять резерв.</li>
+              <li>Сроки годности упрощены до дней: мясо 2–3 дня, хлеб 4 дня, крупы не портятся за неделю.</li>
+            </ul></div>
+        </div>
+      </section>
+      <section class="sec">${sec(6, 'План пилота', '4 недели, 0 ₽')}
+        <div class="timeline">
+          <div class="lesson-step"><div class="min">1<small>нед</small></div><div><b>Первое занятие</b><p>Один регион программы, 2–3 группы по 6–10 подростков. Наставник печатает плакат с QR-кодом, группа играет неделю с одним кодом и присылает коды итогов.</p></div></div>
+          <div class="lesson-step"><div class="min">2<small>нед</small></div><div><b>Разбор и повторная попытка</b><p>Наставник открывает «Итоги группы», разбирает два слабых места, и ребята переигрывают ту же неделю. Прирост звёзд виден сразу.</p></div></div>
+          <div class="lesson-step"><div class="min">3<small>нед</small></div><div><b>Из игры в жизнь</b><p>Домашнее задание: «Список покупок на неделю» по ценам региона — сходить в магазин, сравнить цены с игрой и рассказать группе.</p></div></div>
+          <div class="lesson-step"><div class="min">4<small>нед</small></div><div><b>Отчёт</b><p>Распечатка итогов групп для отчёта донорам и короткий опрос наставников: что оставить, что поменять в ситуациях и рецептах.</p></div></div>
+        </div>
+        <p class="hint">Что измеряем: средние звёзды в первой и повторной попытке, сколько ребят ушли в минус, сколько еды выброшено в рублях, сколько выполнили домашнее задание. Персональные данные для этого не нужны.</p>
+      </section>
       <div class="sec cta" style="max-width:none">
         <button class="btn primary block" data-act="go" data-to="mentor">Открыть раздел для наставника${icon('arrow')}</button>
+        <a class="btn block" href="?tour=1">Тур за 2 минуты</a>
         <button class="btn block" data-act="groupdemo">Пример итогов группы</button>
         <button class="btn block" data-act="print" data-what="fund">${icon('print')}Одностраничник для фонда (печать или PDF)</button>
       </div>
@@ -851,10 +992,11 @@
     const md = ui.modal;
     const ev = md.ev;
     const head = `<p class="label">${esc(cap(weekday(s.day)))} · ситуация дня</p><h2>${esc(ev.title)}</h2>`;
+    const listen = speakBtn('event');
     if (md.done) {
       const r = md.done;
       const fx = `${r.cost ? `<span class="st red">−${rub(r.cost)}</span>` : ''}${r.gain ? `<span class="st ok">+${rub(r.gain)}</span>` : ''}`;
-      return `${head}<p>${esc(r.result || '')}</p>${fx ? `<div class="effects">${fx}</div>` : ''}
+      return `${head}<p>${esc(r.result || '')}</p>${fx ? `<div class="effects">${fx}</div>` : ''}${listen ? `<div class="speak-row">${listen}</div>` : ''}
         <button class="btn primary block" data-act="closemodal">Дальше${icon('arrow')}</button>`;
     }
     const choices = ev.choices.map((c, i) => {
@@ -864,7 +1006,7 @@
       return `<button class="btn block split" data-act="choice" data-i="${i}" ${avail ? '' : 'disabled'}>
         <span>${esc(c.label)}${avail ? '' : ' <span class="small">(не хватает денег)</span>'}</span>${hint}</button>`;
     }).join('');
-    return `${head}<p>${esc(ev.text)}</p><div class="choices">${choices}</div>`;
+    return `${head}<p>${esc(ev.text)}</p>${listen ? `<div class="speak-row">${listen}</div>` : ''}<div class="choices">${choices}</div>`;
   }
 
   function modalMeal() {
@@ -992,6 +1134,7 @@
         <li><b>Ситуации</b><span>Каждый день что-то случается. Решай сам.</span></li>
         <li><b>Чек недели</b><span>Через 7 дней звёзды за бюджет, сытость, белок, овощи, отходы и настроение.</span></li>
       </ol>
+      ${speakBtn('rules')}
       <button class="btn primary block" style="margin-top:1rem" data-act="closemodal">Понятно</button>`;
   }
 
@@ -1033,6 +1176,24 @@
         <table><tr><th>#</th><th>Имя (впишите)</th><th>Звёзд</th>${G.METRICS.map((m) => `<th>${esc(m.name)}</th>`).join('')}<th>Остаток денег</th><th>Попытка</th></tr>
         ${list.map((r, i) => `<tr><td>${i + 1}</td><td></td><td>${r.total}</td>${G.METRICS.map((m) => `<td>${r.stars[m.id]}</td>`).join('')}<td>${r.moneyPct}%</td><td>${r.attempt}</td></tr>`).join('')}</table>`;
     }
+    if (what === 'poster') {
+      const link = joinLink(ui.mentorSeed, ui.mentorRegion);
+      return `<div class="poster">
+        <p class="poster-kicker">Занятие · 45 минут · ${esc(regionName(ui.mentorRegion))}</p>
+        <h1>Неделя на свои</h1>
+        <p class="poster-lead">Первая неделя самостоятельной жизни на настоящих ценах. Получится нормально питаться, ничего не выбросить и не уйти в минус?</p>
+        <div class="poster-qr">${N.qr.svg(link)}</div>
+        <p class="poster-scan">Наведи камеру телефона на код</p>
+        <div class="poster-code"><span>Код недели</span><b>${esc(ui.mentorSeed)}</b></div>
+        <ol class="poster-steps">
+          <li>Открой ссылку по QR-коду — код недели и регион подставятся сами.</li>
+          <li>Выбери героя и нажми «Начать неделю».</li>
+          <li>Проживи 7 дней: это около 20 минут.</li>
+          <li>Нажми «Отправить наставнику» и пришли код итога в чат группы.</li>
+        </ol>
+        <p class="note">Без регистрации и персональных данных. Если камера не читает код: ${esc(readable(link))}</p>
+      </div>`;
+    }
     if (what === 'list') {
       const plan = currentPlan();
       return `<h1>Список покупок на неделю</h1>
@@ -1052,7 +1213,9 @@
           <li>Измеримый результат: «Итоги группы» по кодам ребят — средний результат, слабые места, прирост во второй попытке.</li>
           <li>Мост в реальную жизнь: список покупок и меню на неделю по ценам региона.</li>
         </ul>
-        <h2>Как внедрить</h2><ol><li>Разместить статический сайт (сайт фонда, GitHub Pages, iframe).</li><li>Дать ссылку наставникам.</li><li>Провести занятие с одним кодом недели.</li><li>Собрать коды итогов и распечатать отчёт.</li></ol>
+        <h2>Как внедрить</h2><ol><li>Разместить статический сайт (сайт фонда, GitHub Pages, iframe).</li><li>Дать ссылку наставникам.</li><li>Провести занятие с одним кодом недели: плакат с QR-кодом или ссылка в чате группы.</li><li>Собрать коды итогов и распечатать отчёт.</li></ol>
+        <h2>План пилота: 4 недели, 0 ₽</h2><ol><li>Один регион программы, 2–3 группы: первое занятие, коды итогов.</li><li>Разбор слабых мест и повторная попытка той же недели — прирост звёзд.</li><li>Домашнее задание: список покупок по ценам региона, поход в магазин.</li><li>Отчёт для доноров и опрос наставников.</li></ol>
+        <p>Что измеряем: звёзды в первой и повторной попытке, сколько ушли в минус, сколько еды выброшено, сколько выполнили домашнее задание.</p>
         <p>Играть: https://fle3n.github.io/nedelya-na-svoi/ · Код: https://github.com/Fle3n/nedelya-na-svoi</p>
         <p class="note">Независимый проект для конкурса «Вайбкодинг добрых дел». Цены: ${esc(N.prices.source)}, ${esc(N.prices.period)}</p>`;
     }
@@ -1105,6 +1268,7 @@
     try { history.replaceState(null, '', location.pathname + location.search + want); } catch (e) { /* без адреса */ }
   }
   function go(screen) {
+    stopSpeech();
     ui.screen = screen;
     ui.modal = null;
     syncHash(screen);
@@ -1129,8 +1293,10 @@
     begin: () => go('day'),
     menu: () => { ui.modal = { type: 'menu' }; render(); },
     rules: () => { ui.modal = { type: 'rules' }; render(); },
-    closemodal: () => { ui.modal = null; render(); },
-    backdrop: (d, el, e) => { if (e.target === el) { ui.modal = null; render(); } },
+    closemodal: () => { stopSpeech(); ui.modal = null; render(); },
+    backdrop: (d, el, e) => { if (e.target === el) { stopSpeech(); ui.modal = null; render(); } },
+    speak: (d) => speak(d.key),
+    invitecopy: () => copyText(inviteText()),
     big: () => { pref.big = !pref.big; savePref(); document.body.classList.toggle('big', pref.big); if (ui.modal) ui.modal = null; render(); },
     restart: () => { ui.setup = { hero: game.hero, region: game.region, level: game.level, seed: G.randomCode() }; go('setup'); },
     replay: () => { ui.setup = { hero: game.hero, region: game.region, level: game.level, seed: G.randomCode() }; go('setup'); },
@@ -1216,6 +1382,7 @@
     },
 
     choice: (d) => {
+      stopSpeech();
       const r = G.applyChoice(game, Number(d.i));
       if (!r.ok) { toast(r.reason); return; }
       save();
@@ -1260,8 +1427,37 @@
     if (e.target.dataset && e.target.dataset.change === 'group') { ui.group.text = e.target.value; saveGroup(); }
   });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && ui.modal && !['event', 'summary'].includes(ui.modal.type)) { ui.modal = null; render(); }
+    if (e.key === 'Escape' && ui.modal && !['event', 'summary'].includes(ui.modal.type)) { stopSpeech(); ui.modal = null; render(); }
   });
+
+  // ---------- тур за 2 минуты ----------
+  // Карточка с подписью внизу экрана; «Назад» и «Дальше» — обычные ссылки на следующий демо-экран.
+  const tourUrl = (n) => `?demo=${TOUR[n - 1].demo}&tour=${n}`;
+  let tourFit = null;
+  function mountTour() {
+    if (!tourStep) return;
+    const t = TOUR[tourStep - 1];
+    const last = tourStep === TOUR.length;
+    const el = document.createElement('aside');
+    el.className = 'tour';
+    el.setAttribute('aria-label', 'Тур по игре');
+    el.innerHTML = `<div class="tour-in">
+      <div class="tour-head"><span class="tour-step">Тур за 2 минуты · ${tourStep} из ${TOUR.length}</span>
+        <a class="tour-x" href="./" aria-label="Выйти из тура">${icon('close')}</a></div>
+      <b class="tour-title">${esc(t.title)}</b>
+      <p class="tour-text">${esc(t.text)}</p>
+      <div class="tour-nav">
+        ${tourStep > 1 ? `<a class="btn small" href="${tourUrl(tourStep - 1)}">${icon('back')}Назад</a>` : '<span></span>'}
+        <span class="tour-dots" aria-hidden="true">${TOUR.map((_, i) => `<i class="${i + 1 === tourStep ? 'on' : ''}"></i>`).join('')}</span>
+        ${last ? `<a class="btn small primary" href="./">Сыграть самому${icon('arrow')}</a>` : `<a class="btn small primary" href="${tourUrl(tourStep + 1)}">Дальше${icon('arrow')}</a>`}
+      </div></div>`;
+    document.body.appendChild(el);
+    document.body.classList.add('touring');
+    tourFit = () => document.documentElement.style.setProperty('--tour-h', `${el.offsetHeight}px`);
+    tourFit();
+    window.addEventListener('resize', tourFit);
+    if (t.focus) { const f = document.querySelector(t.focus); if (f) f.scrollIntoView({ block: 'start' }); }
+  }
 
   // ---------- отрисовка ----------
   let shown = null; // какой экран был на прошлой отрисовке: анимация появления только при смене экрана
@@ -1277,6 +1473,7 @@
     const active = tabs && tabs.querySelector('[aria-pressed="true"]');
     if (active) tabs.scrollLeft = active.offsetLeft - tabs.clientWidth / 2 + active.clientWidth / 2;
     renderModal();
+    if (tourFit) tourFit();
   }
 
   document.body.classList.toggle('big', pref.big);
@@ -1285,9 +1482,10 @@
   if (demo === 'meal') ui.modal = { type: 'meal', slot: 'l' };
   if (demo === 'shop') { ui.cat = 'meat'; ui.cart = { okorochka: 1, yaica: 1 }; }
   render();
+  mountTour();
 
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
     window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
   }
-  window.NNS.app = { ui, get game() { return game; }, actions, render };
+  window.NNS.app = { ui, get game() { return game; }, actions, render, joinLink, inviteText, speechText };
 })(window.NNS);

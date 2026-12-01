@@ -1,0 +1,15 @@
+# Автотесты при каждом изменении: движок, сквозной тест интерфейса, вёрстка на 8 размерах экрана и контраст WCAG AA
+name: Тесты
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Тесты в Chrome
+        run: python3 tools/run_tests.py

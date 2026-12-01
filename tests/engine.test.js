@@ -421,6 +421,34 @@
     eq(g.froze, 1, 'счётчик заморозки');
   });
 
+  // ---------- QR-код для плаката наставника ----------
+  // Эталон — матрицы библиотеки python-qrcode (уровень M, режим байтов, та же маска).
+  // Ряды записаны шестнадцатеричными числами: 1 — тёмный модуль.
+  const QR_REF = [
+    ['HELLO', 1, 4, '1fda7f 104d41 174f5d 17525d 17515d 105641 1fd57f 001f00 117ef9 03972f 165672 1c88d0 05c9c6 001dcb 1fd98a 104322 175275 17430b 174e78 1048c0 1fd1f5'],
+    ['https://fle3n.github.io/nedelya-na-svoi/?week=%D0%90%D0%91%D0%92%D0%93-25&region=22000000000', 6, 3, '1fd5877027f 1052a8e4841 174f55ed35d 1755d5c3d5d 174c670ae5d 1047cf14f41 1fd5555557f 0019fc47800 16ec9eb7c4b 1fa33e287d5 1afc4868004 09b7650e543 177ace2cb8d 10b844217ef 1aefc01f261 1636a3d505a 0bd127bf112 083d19674a8 13c7398e450 138ac07d9a4 1269766daff 1e1c7ee0ad3 047595b9ca2 15aac25d2c9 0bf7d81c82d 0aab4a17b2f 09e91304f69 039e24c478b 0357626863b 0581da510a5 11cb4972cf0 0398ad1097e 0fca0ea1bf7 0016b77771b 1fd7a9f5b5e 105134ec31b 174e55d2dfc 17554f9bd16 1752969842f 104bc185152 1fd829fb34a'],
+    ['Неделя на свои — код недели АБВГ-25', 4, 1, '1fd8b9a7f 104fa2241 1759f775d 17499595d 17499ba5d 10515a241 1fd55557f 000a18900 14625a725 1096056de 12c29caf4 000d68f0d 12c4fe896 11a8a5ef2 12ecad97e 131ca8c84 1877b7b13 158af44b3 0b6b1cc3e 060d8c8a4 15596b623 0a39ce58e 18f093cf8 03b84892d 1bea387f4 001565f1a 1fd3bd754 104908f1c 1743ce9f7 174996773 1757dde2f 104ce8304 1fd4a76f1'],
+  ];
+  test('QR-код совпадает с эталонным генератором бит в бит', () => {
+    for (const [text, ver, mask, hex] of QR_REF) {
+      const q = N.qr.encode(text, { mask });
+      eq(q.version, ver, `версия для «${text.slice(0, 20)}»`);
+      const size = ver * 4 + 17;
+      const want = hex.split(' ').map((h) => parseInt(h, 16).toString(2).padStart(size, '0'));
+      const got = q.modules.map((row) => row.map((v) => (v ? '1' : '0')).join(''));
+      for (let y = 0; y < size; y++) eq(got[y], want[y], `«${text.slice(0, 20)}», ряд ${y}`);
+    }
+  });
+  test('QR-код: версия растёт с длиной ссылки, слишком длинный текст — ошибка', () => {
+    eq(N.qr.encode('x'.repeat(14)).version, 1);
+    eq(N.qr.encode('x'.repeat(15)).version, 2);
+    eq(N.qr.encode('z'.repeat(213)).version, 10);
+    let threw = false;
+    try { N.qr.encode('z'.repeat(214)); } catch (e) { threw = true; }
+    ok(threw, 'ожидалась ошибка для 214 байт');
+    ok(/^<svg class="qr" viewBox="0 0 37 37"/.test(N.qr.svg('https://fle3n.github.io/nedelya-na-svoi/')), 'SVG версии 3 с полем 4 модуля');
+  });
+
   // ---------- вывод ----------
   const failed = results.filter((r) => !r.ok);
   window.__testResults = { total: results.length, failed: failed.length, failures: failed };
