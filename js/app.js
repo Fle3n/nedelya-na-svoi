@@ -10,7 +10,7 @@
   const GROUP_KEY = 'nns-group-v1'; // текст с кодами группы — только на устройстве наставника
   const ALBUM_KEY = 'nns-album-v1'; // собранные наклейки: { id: дата }
   // Разделы сайта с собственной ссылкой: …/#fund, …/#list и т. д.
-  const PAGES = ['mentor', 'group', 'list', 'album', 'fund'];
+  const PAGES = ['mentor', 'group', 'list', 'cert', 'album', 'fund'];
 
   const $app = document.getElementById('app');
   const $modal = document.getElementById('modal-root');
@@ -37,6 +37,7 @@
     { demo: 'mentor', title: 'Готовое занятие на 45 минут', text: 'План занятия, вопросы для разбора и плакат с QR-кодом: группа заходит в игру с одним кодом недели, поэтому итоги честно сравниваются.', focus: '#invite' },
     { demo: 'group', title: 'Измеримый результат', text: 'Ребята присылают коды итогов в чат. Наставник видит средний результат, слабые места группы и прирост во второй попытке.' },
     { demo: 'list', title: 'Из игры в жизнь', text: 'Настоящий список покупок и меню на неделю по ценам региона: домашнее задание после занятия.' },
+    { demo: 'cert', title: 'Корзина на сертификат', text: 'Продуктовый сертификат на 2, 3 или 5 тысяч: что купить, чтобы семье хватило и сытости, и белка, и овощей. По ценам региона, с блюдами из игры.' },
     { demo: 'fund', title: 'Для фонда', text: 'Внедрение за один день: статический сайт без сервера и персональных данных. Ниже — что в игре настоящее и план пилота.' },
   ];
   const tourStep = Math.min(TOUR.length, Math.max(0, parseInt(params.get('tour'), 10) || 0));
@@ -63,7 +64,7 @@
   }
   function savePref() { writeJSON(PREF_KEY, pref); }
 
-  const demoScreens = { day: 'day', event: 'day', shop: 'shop', kitchen: 'kitchen', meal: 'day', final: 'final', mentor: 'mentor', group: 'group', setup: 'setup', home: 'home', intro: 'intro', list: 'list', album: 'album', fund: 'fund' };
+  const demoScreens = { day: 'day', event: 'day', shop: 'shop', kitchen: 'kitchen', meal: 'day', final: 'final', mentor: 'mentor', group: 'group', setup: 'setup', home: 'home', intro: 'intro', list: 'list', cert: 'cert', album: 'album', fund: 'fund' };
   const fromHash = () => { const h = location.hash.slice(1); return PAGES.includes(h) ? h : null; };
   const ui = {
     screen: demo && demoScreens[demo] ? demoScreens[demo] : fromHash() || (game ? (game.finished ? 'final' : 'day') : 'home'),
@@ -75,6 +76,7 @@
     mentorSeed: G.randomCode(),
     group: { text: demo === 'group' ? N.results.sample('22000000000', 'ДЕМО-25') : (demo ? '' : String(readJSON(GROUP_KEY) || '')) },
     plan: { region: pref.region, hero: pref.hero, level: pref.level, ticks: {} },
+    cert: { amount: 3000, region: pref.region, family: Object.assign({}, N.cert.PRESETS[0].family), ticks: {} },
   };
   function saveGroup() { if (!demo) writeJSON(GROUP_KEY, ui.group.text || null); }
 
@@ -334,7 +336,7 @@
   const bigBtn = () => `<button class="btn small" data-act="big" aria-pressed="${pref.big}">Aa ${pref.big ? 'Обычный шрифт' : 'Крупный шрифт'}</button>`;
 
   // Шапка сайта: логотип и разделы. В самой игре (день, магазин, кухня) её нет — там своя шапка с деньгами и днём.
-  const NAV = [['play', 'Играть'], ['mentor', 'Наставнику'], ['group', 'Итоги группы'], ['list', 'Список покупок'], ['album', 'Наклейки'], ['fund', 'Для фонда']];
+  const NAV = [['play', 'Играть'], ['mentor', 'Наставнику'], ['group', 'Итоги группы'], ['list', 'Список покупок'], ['cert', 'Сертификат'], ['album', 'Наклейки'], ['fund', 'Для фонда']];
   function siteHead(active) {
     const playTo = game && !game.finished ? 'day' : 'setup';
     const links = NAV.map(([id, label]) => `<button class="nav-link${id === 'play' ? ' nav-play' : ''}" data-act="go" data-to="${id === 'play' ? playTo : id}"${id === active ? ' aria-current="page"' : ''}>${label}</button>`).join('');
@@ -385,6 +387,7 @@
           <button class="link-card" data-act="go" data-to="list"><b>Список покупок на неделю</b><span>Настоящий список и меню на 7 дней по ценам твоего региона. Можно распечатать.</span>${icon('arrow')}</button>
           <button class="link-card" data-act="go" data-to="album"><b>Альбом наклеек</b><span>${N.album.LIST.length} наклеек за то, что пригодится в жизни: суп впрок, ноль отходов, резерв.</span>${icon('arrow')}</button>
           <button class="link-card" data-act="go" data-to="fund"><b>Для фонда</b><span>Польза, внедрение за день, как считаются звёзды и бюджеты.</span>${icon('arrow')}</button>
+          <button class="link-card" data-act="go" data-to="cert"><b>Корзина на сертификат</b><span>Что купить на 2, 3 или 5 тысяч, чтобы семье хватило и сытости, и белка, и овощей.</span>${icon('arrow')}</button>
           <a class="link-card" href="?tour=1"><b>Тур за 2 минуты</b><span>Главное об игре по шагам: для фонда, жюри и наставников.</span>${icon('arrow')}</a>
         </div>
       </section>
@@ -894,6 +897,109 @@
       ${footer()}`;
   }
 
+  // Корзина на продуктовый сертификат (js/cert.js): семья, сумма и регион → список покупок, на сколько дней хватит
+  let certCache = { key: '', res: null };
+  function currentCert() {
+    const c = ui.cert;
+    const key = `${c.region}|${c.amount}|${JSON.stringify(c.family)}`;
+    if (certCache.key !== key) certCache = { key, res: N.cert.make(c) };
+    return certCache.res;
+  }
+  const sameFamily = (a, b) => N.cert.TYPES.every((t) => (a[t.id] || 0) === (b[t.id] || 0));
+  function screenCert() {
+    const c = ui.cert;
+    const res = currentCert();
+    const DT = N.cert.daysText;
+    const amounts = N.cert.AMOUNTS.map((a) => `<button class="amt" data-act="certamount" data-v="${a}" aria-pressed="${c.amount === a}">${G.fmtNum(a)} ₽</button>`).join('');
+    const custom = !N.cert.AMOUNTS.includes(c.amount);
+    const presets = N.cert.PRESETS.map((p) => `<button class="btn small" data-act="certpreset" data-id="${p.id}" aria-pressed="${sameFamily(c.family, p.family)}">${esc(p.name)}</button>`).join('');
+    const fam = N.cert.TYPES.map((t) => {
+      const q = c.family[t.id] || 0;
+      const who = `${t.name} ${t.age}`;
+      return `<div class="fam-row ${q ? 'on' : ''}"><span class="fam-name"><b>${esc(t.name)}</b> <span class="small muted">${esc(t.age)}</span>
+          <span class="fam-norm mono">${G.fmtNum(t.kcal)} ккал · белок ${t.prot} г</span></span>
+        <div class="stepper"><button data-act="certn" data-t="${t.id}" data-d="-1" ${q <= 0 ? 'disabled' : ''} aria-label="Меньше: ${esc(who)}">${icon('minus')}</button>
+          <span class="q" aria-live="polite">${q}</span>
+          <button data-act="certn" data-t="${t.id}" data-d="1" ${q >= 9 ? 'disabled' : ''} aria-label="Больше: ${esc(who)}">${icon('plus')}</button></div></div>`;
+    }).join('');
+    const persons = res.need.persons;
+    let out = '';
+    if (!persons) {
+      out = '<div class="empty-note sec">Добавьте хотя бы одного человека: от этого зависят нормы и срок.</div>';
+    } else if (!res.days) {
+      out = `<div class="note warn sec">Сертификата не хватит даже на полдня полноценного питания для такой семьи. По ценам региона один такой день стоит около ${rub(res.short || 0)}.</div>`;
+    } else {
+      const ch = res.cheap;
+      const rows = [
+        ['Калории', res.cover.kcal, ch.kcal],
+        ['Белок из мяса, рыбы, яиц и молочного', res.cover.animal, ch.animal],
+        ['Овощи и фрукты', res.cover.vf, ch.vf],
+      ];
+      const dd = (x) => `${x > 0 ? one(Math.min(x, 99)) : '0'} дн.`;
+      const cmp = rows.map(([name, ours, cheap]) => {
+        const mx = Math.max(ours, cheap, 0.01);
+        return `<div class="cmp-row"><div class="cmp-name">${esc(name)}</div>
+          <div class="hbar"><span>Эта корзина</span><span class="track"><i style="width:${(ours / mx) * 100}%"></i></span><b>${dd(ours)}</b></div>
+          <div class="hbar"><span>Самое дешёвое</span><span class="track"><i class="cheap" style="width:${(cheap / mx) * 100}%"></i></span><b>${dd(cheap)}</b></div></div>`;
+      }).join('');
+      const list = res.items.map((it) => `<label class="rowi tick-row">${pic(P[it.pid])}<span class="body"><span class="name">${esc(P[it.pid].name)}</span>
+          <span class="sub mono">${it.q} × ${G.fmtPack(it.pid)} · ${rub(it.sum)}</span>
+          ${it.note || it.extra ? `<span class="tags">${it.note ? `<span class="st amber">${esc(it.note)}</span>` : ''}${it.extra ? `<span class="st">+${it.extra} в запас</span>` : ''}</span>` : ''}</span>
+          <input type="checkbox" class="tick" data-change="certtick" data-k="${it.pid}" ${c.ticks[it.pid] ? 'checked' : ''} aria-label="Куплено: ${esc(P[it.pid].name)}"></label>`).join('');
+      const recipes = res.recipes.map((id) => `<span class="rec">${pic(G.R[id])}<span>${esc(G.R[id].name)}</span></span>`).join('');
+      out = `
+        <div class="sec tiles" id="cert-results">
+          <div class="tile"><b>${res.month ? 'месяц+' : DT(res.days)}</b><span>полноценного питания на ${persons} ${G.plural(persons, ['человека', 'человека', 'человек'])}</span></div>
+          <div class="tile"><b>${rub(res.cost)}</b><span>по списку из ${rub(res.amount)}</span></div>
+          <div class="tile"><b>${rub(Math.round(res.perPersonDay))}</b><span>в день на человека</span></div>
+          <div class="tile"><b>${res.recipes.length}</b><span>${G.plural(res.recipes.length, ['блюдо', 'блюда', 'блюд'])} из игры можно приготовить</span></div>
+        </div>
+        ${res.month ? `<p class="hint">Сертификата хватит больше чем на месяц. Список рассчитан на 30 дней, остаток ${rub(res.left)} лучше потратить в следующий поход: так ничего не испортится.</p>` : ''}
+        <section class="sec">${sec(4, 'Почему не самое дешёвое')}
+          <p class="small muted">На те же ${rub(res.amount)} можно взять только крупы, макароны, хлеб, сахар и масло: калорий выйдет больше, но без мяса, рыбы, молочного, овощей и фруктов. Это называют «скрытым голодом»: сытно, а белка, витаминов и минералов не хватает.</p>
+          <div class="cmp">${cmp}</div>
+        </section>
+        <section class="sec">${sec(5, 'Что купить', `${res.items.length} ${G.plural(res.items.length, ['позиция', 'позиции', 'позиций'])}`)}
+          <div class="rows">${list}</div>
+          ${res.left > 0 && !res.month ? `<p class="hint">Останется ${rub(res.left)} — на разницу цен в конкретном магазине.</p>` : ''}
+        </section>
+        <section class="sec">${sec(6, 'Что приготовить', 'рецепты из игры')}
+          ${recipes ? `<div class="recs">${recipes}</div>` : '<p class="muted">Из этого набора готовятся простые блюда: каши, гарниры, яичница.</p>'}
+        </section>
+        <section class="sec">${sec(7, 'Как считаем')}
+          <ol class="tips">
+            <li><span>Нормы калорий и белка — МР 2.3.1.0253-21 для каждого члена семьи по возрасту и полу.</span></li>
+            <li><span>Половина белка — из мяса, рыбы, яиц и молочного, из неё не меньше четверти — молочное.</span></li>
+            <li><span>Овощи и фрукты — 400 г в день взрослому по рекомендации ВОЗ, детям 250–300 г. Картошка не считается.</span></li>
+            <li><span>Сертификат тратится за один раз, поэтому скоропортящегося берём столько, сколько семья успеет съесть. Мясо и хлеб можно заморозить.</span></li>
+            <li><span>На каждый продукт есть потолок, чтобы еда была разной. Остаток денег идёт в запас долгого хранения: яйца, яблоки, консервы, крупы.</span></li>
+            <li><span>Цены — средние по региону, Росстат ${esc(N.prices.period)} В конкретном магазине они другие.</span></li>
+          </ol>
+        </section>
+        <div class="sec share-row">
+          <button class="btn primary" data-act="print" data-what="cert">${icon('print')}Распечатать</button>
+          <button class="btn" data-act="certcopy">${icon('copy')}Скопировать список</button>
+        </div>`;
+    }
+    return `
+      ${siteHead('cert')}
+      ${pageTitle('Для семей с сертификатом', 'Корзина на сертификат', 'Что купить на продуктовый сертификат, чтобы семье хватило не только калорий, но и белка, овощей и фруктов. По средним ценам Росстата в вашем регионе.')}
+      <section class="sec">${sec(1, 'Сумма сертификата')}
+        <div class="amounts">${amounts}</div>
+        <label class="hint" for="cert-amount" style="display:block;margin:0.6rem 0 0.35rem">Или своя сумма, ₽</label>
+        <input id="cert-amount" class="field" type="number" inputmode="numeric" min="100" max="100000" step="100" data-change="certAmount" value="${custom ? c.amount : ''}" placeholder="Например, 4500">
+      </section>
+      <section class="sec">${sec(2, 'Регион')}
+        <select class="field" data-change="certRegion" aria-label="Регион">${regionOptions(c.region)}</select>
+      </section>
+      <section class="sec">${sec(3, 'Кто будет есть', `${persons} ${G.plural(persons, ['человек', 'человека', 'человек'])}`)}
+        <div class="row wrap">${presets}</div>
+        <div class="fam">${fam}</div>
+      </section>
+      ${out}
+      ${footer()}`;
+  }
+
   function screenFund() {
     const regions = N.prices.regions.length - 1;
     const facts = [
@@ -915,7 +1021,7 @@
           <li><b>Все четыре направления программы</b><span>Здоровое питание, финансовая грамотность, осознанный быт и старт карьеры (ситуация с подработкой).</span></li>
           <li><b>Измеримый результат занятия</b><span>Каждый присылает короткий код итога, наставник видит средний результат группы, слабые места и прирост во второй попытке. Распечатку можно приложить к отчёту донорам.</span></li>
           <li><b>Мост из игры в жизнь</b><span>Список покупок и меню на неделю по ценам региона — готовое домашнее задание: сходить в магазин и сравнить с игрой.</span></li>
-          <li><b>Тот же движок — другим благополучателям</b><span>Например, семьям с продуктовым сертификатом из «Праздника на стол»: меняются герой и бюджет.</span></li>
+          <li><b>Тот же движок — семьям с сертификатом</b><span>«Корзина на сертификат»: что купить на 2, 3 или 5 тысяч, чтобы семье хватило не только сытости, но и белка, овощей и фруктов. Нормы для каждого члена семьи, цены региона, блюда из игры.</span></li>
         </ol>
       </section>
       <section class="sec">${sec(2, 'Как внедрить за один день')}
@@ -977,6 +1083,7 @@
       </section>
       <div class="sec cta" style="max-width:none">
         <button class="btn primary block" data-act="go" data-to="mentor">Открыть раздел для наставника${icon('arrow')}</button>
+        <button class="btn block" data-act="go" data-to="cert">Корзина на сертификат</button>
         <a class="btn block" href="?tour=1">Тур за 2 минуты</a>
         <button class="btn block" data-act="groupdemo">Пример итогов группы</button>
         <button class="btn block" data-act="print" data-what="fund">${icon('print')}Одностраничник для фонда (печать или PDF)</button>
@@ -1194,6 +1301,16 @@
         <p class="note">Без регистрации и персональных данных. Если камера не читает код: ${esc(readable(link))}</p>
       </div>`;
     }
+    if (what === 'cert') {
+      const res = currentCert();
+      const fam = N.cert.TYPES.filter((t) => ui.cert.family[t.id]).map((t) => `${t.name.toLowerCase()} ${t.age} — ${ui.cert.family[t.id]}`).join(', ');
+      return `<h1>Корзина на сертификат ${rub(res.amount)}</h1>
+        <p>${esc(regionName(res.region))} · ${esc(fam)} · ${res.month ? 'хватит на месяц и больше' : `хватит на ${N.cert.daysText(res.days)}`}: калории, белок, овощи и фрукты по норме · по списку ${rub(res.cost)}</p>
+        <table><tr><th>Продукт</th><th>Сколько</th><th>Сумма</th><th>Заметка</th></tr>
+        ${res.items.map((it) => `<tr><td>☐ ${esc(P[it.pid].name)}</td><td>${it.q} × ${G.fmtPack(it.pid)}</td><td>${rub(it.sum)}</td><td>${esc(it.note || '')}</td></tr>`).join('')}</table>
+        ${res.recipes.length ? `<h2>Что приготовить</h2><p>${res.recipes.map((id) => esc(G.R[id].name)).join(', ')}.</p>` : ''}
+        <p class="note">Нормы МР 2.3.1.0253-21 и ВОЗ, средние цены Росстата ${esc(N.prices.period)} В магазине цены могут отличаться. Составлено в «Неделе на свои».</p>`;
+    }
     if (what === 'list') {
       const plan = currentPlan();
       return `<h1>Список покупок на неделю</h1>
@@ -1212,6 +1329,7 @@
           <li>Все четыре направления программы: питание, финансовая грамотность, быт, старт карьеры.</li>
           <li>Измеримый результат: «Итоги группы» по кодам ребят — средний результат, слабые места, прирост во второй попытке.</li>
           <li>Мост в реальную жизнь: список покупок и меню на неделю по ценам региона.</li>
+          <li>Семьям с продуктовым сертификатом: «Корзина на сертификат» — что купить на 2, 3 или 5 тысяч, чтобы хватило калорий, белка, овощей и фруктов на всю семью.</li>
         </ul>
         <h2>Как внедрить</h2><ol><li>Разместить статический сайт (сайт фонда, GitHub Pages, iframe).</li><li>Дать ссылку наставникам.</li><li>Провести занятие с одним кодом недели: плакат с QR-кодом или ссылка в чате группы.</li><li>Собрать коды итогов и распечатать отчёт.</li></ol>
         <h2>План пилота: 4 недели, 0 ₽</h2><ol><li>Один регион программы, 2–3 группы: первое занятие, коды итогов.</li><li>Разбор слабых мест и повторная попытка той же недели — прирост звёзд.</li><li>Домашнее задание: список покупок по ценам региона, поход в магазин.</li><li>Отчёт для доноров и опрос наставников.</li></ol>
@@ -1320,6 +1438,16 @@
     groupdemo: () => { ui.group.text = N.results.sample(ui.mentorRegion, ui.mentorSeed); go('group'); },
     planset: (d) => { ui.plan[d.k] = d.v; ui.plan.ticks = {}; render(); },
     plancopy: () => copyText(N.weekPlan.asText(currentPlan(), regionName(ui.plan.region))),
+    certamount: (d) => { ui.cert.amount = Number(d.v); ui.cert.ticks = {}; render(); },
+    certpreset: (d) => { ui.cert.family = Object.assign({}, N.cert.PRESETS.find((p) => p.id === d.id).family); ui.cert.ticks = {}; render(); },
+    certn: (d) => {
+      const f = ui.cert.family;
+      const q = Math.max(0, Math.min(9, (f[d.t] || 0) + Number(d.d)));
+      if (q) f[d.t] = q; else delete f[d.t];
+      ui.cert.ticks = {};
+      render();
+    },
+    certcopy: () => copyText(N.cert.asText(currentCert(), regionName(ui.cert.region))),
 
     cat: (d) => { ui.cat = d.cat; render(); },
     qty: (d) => {
@@ -1420,6 +1548,12 @@
     if (k === 'mentorRegion') { ui.mentorRegion = e.target.value; render(); }
     if (k === 'planRegion') { ui.plan.region = e.target.value; ui.plan.ticks = {}; render(); }
     if (k === 'tick') { ui.plan.ticks[e.target.dataset.k] = e.target.checked; }
+    if (k === 'certtick') { ui.cert.ticks[e.target.dataset.k] = e.target.checked; }
+    if (k === 'certRegion') { ui.cert.region = e.target.value; ui.cert.ticks = {}; render(); }
+    if (k === 'certAmount') {
+      const v = Math.round(Number(e.target.value));
+      if (v >= 100) { ui.cert.amount = Math.min(100000, v); ui.cert.ticks = {}; render(); }
+    }
   });
   window.addEventListener('hashchange', () => { const h = fromHash(); if (h && h !== ui.screen) go(h); });
   document.addEventListener('input', (e) => {
@@ -1462,7 +1596,7 @@
   // ---------- отрисовка ----------
   let shown = null; // какой экран был на прошлой отрисовке: анимация появления только при смене экрана
   function render() {
-    const screens = { home: screenHome, setup: screenSetup, intro: screenIntro, day: screenDay, shop: screenShop, kitchen: screenKitchen, final: screenFinal, mentor: screenMentor, group: screenGroup, list: screenList, album: screenAlbum, fund: screenFund };
+    const screens = { home: screenHome, setup: screenSetup, intro: screenIntro, day: screenDay, shop: screenShop, kitchen: screenKitchen, final: screenFinal, mentor: screenMentor, group: screenGroup, list: screenList, cert: screenCert, album: screenAlbum, fund: screenFund };
     if (!game && !['home', 'setup', ...PAGES].includes(ui.screen)) ui.screen = 'home';
     $app.classList.toggle('enter', ui.screen !== shown);
     shown = ui.screen;

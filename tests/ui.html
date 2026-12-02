@@ -199,6 +199,30 @@
       if (!got) throw new Error('ни одной наклейки после недели');
       return `${got} из ${w.NNS.album.LIST.length}`;
     });
+    step('корзина на сертификат: сумма, регион, семья, печать', () => {
+      click('.site-nav [data-to="cert"]');
+      if (app().ui.screen !== 'cert' || w.location.hash !== '#cert') throw new Error('не открылась');
+      click('[data-act="certamount"]', '5');
+      const sel = q('[data-change="certRegion"]');
+      sel.value = '86000000000';
+      sel.dispatchEvent(new w.Event('change', { bubbles: true }));
+      click('[data-act="certpreset"]', 'Семья из четырёх');
+      const before = app().ui.cert.family.teen;
+      click('[data-act="certn"][data-t="teen"][data-d="1"]');
+      if (app().ui.cert.family.teen !== before + 1) throw new Error('степпер не работает');
+      const days = q('#cert-results .tile b').textContent;
+      const rows = qa('.tick-row').length;
+      if (rows < 8) throw new Error('позиций ' + rows);
+      if (!qa('.cmp-row').length) throw new Error('нет сравнения с самым дешёвым');
+      const inp = q('#cert-amount');
+      inp.value = '4500';
+      inp.dispatchEvent(new w.Event('change', { bubbles: true }));
+      if (app().ui.cert.amount !== 4500) throw new Error('своя сумма не принята');
+      click('[data-act="print"][data-what="cert"]');
+      if (!d.getElementById('print-root').innerHTML.includes('Корзина на сертификат')) throw new Error('печать пустая');
+      click('[data-act="certcopy"]');
+      return `5 000 ₽, Карелия, 5 человек: ${days}, ${rows} позиций`;
+    });
     step('для фонда: одностраничник печатается', () => {
       click('.site-nav [data-to="fund"]');
       click('[data-act="print"][data-what="fund"]');
@@ -278,26 +302,27 @@
       step('тур: первый шаг', () => {
         const t = dd.querySelector('.tour');
         if (!t) throw new Error('нет карточки тура');
-        if (!t.textContent.includes('1 из 9')) throw new Error(t.textContent.slice(0, 60));
+        if (!t.textContent.includes('1 из 10')) throw new Error(t.textContent.slice(0, 60));
         const next = t.querySelector('.btn.primary').getAttribute('href');
         if (next !== '?demo=shop&tour=2') throw new Error('дальше: ' + next);
         if (!dd.body.classList.contains('touring')) throw new Error('нет отступа под тур');
       });
       fr.remove();
     }
-    for (let n = 2; n <= 9; n++) {
+    for (let n = 2; n <= 10; n++) {
       const fr = await open(`../index.html?tour=${n}`);
       const ww = fr.contentWindow, dd = fr.contentDocument;
       const errs = [];
       ww.addEventListener('error', (e) => errs.push(e.message));
       step(`тур: шаг ${n}`, () => {
         const t = dd.querySelector('.tour');
-        if (!t || !t.textContent.includes(`${n} из 9`)) throw new Error('нет карточки');
+        if (!t || !t.textContent.includes(`${n} из 10`)) throw new Error('нет карточки');
         if (!ww.NNS.app.ui.screen) throw new Error('нет экрана');
         if (n === 4 && !(ww.NNS.app.ui.modal && ww.NNS.app.ui.modal.type === 'event')) throw new Error('нет ситуации');
         if (n === 4) { const txt = ww.NNS.app.speechText('event'); if (!txt.includes(ww.NNS.app.ui.modal.ev.title) || !txt.includes('Варианты')) throw new Error('текст для озвучки: ' + txt.slice(0, 60)); }
         if (n === 6 && !dd.querySelector('#invite .qr')) throw new Error('нет QR наставника');
-        if (n === 9 && !t.querySelector('a[href="./"].btn.primary')) throw new Error('нет кнопки «Сыграть самому»');
+        if (n === 9 && !dd.querySelector('#cert-results')) throw new Error('нет итогов корзины на сертификат');
+        if (n === 10 && !t.querySelector('a[href="./"].btn.primary')) throw new Error('нет кнопки «Сыграть самому»');
         if (errs.length) throw new Error(errs.join(' | '));
         return ww.NNS.app.ui.screen;
       });

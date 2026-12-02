@@ -12,7 +12,6 @@ import http.server
 import os
 import re
 import shutil
-import socketserver
 import subprocess
 import sys
 import tempfile
@@ -46,8 +45,10 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 
 
 def serve():
+    # Многопоточный сервер: браузер грузит скрипты параллельно, однопоточный терял запросы
     handler = partial(Quiet, directory=ROOT)
-    httpd = socketserver.TCPServer(('127.0.0.1', 0), handler)
+    http.server.ThreadingHTTPServer.request_queue_size = 64
+    httpd = http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     return httpd
 

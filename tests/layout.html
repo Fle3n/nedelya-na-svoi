@@ -13,7 +13,7 @@
 </head>
 <body>
   <h1>Вёрстка на телефонах, планшетах, ноутбуке и ПК</h1>
-  <p>На каждом размере экрана игра проходит все экраны и окна: главная, настройка, неделя, магазин по всем отделам, кухня, окна еды и готовки, ситуация, итоги дня и недели, наставник, итоги группы, список покупок, наклейки, страница для фонда, меню, правила, крупный шрифт и все 9 шагов тура. На каждом шаге проверяется:</p>
+  <p>На каждом размере экрана игра проходит все экраны и окна: главная, настройка, неделя, магазин по всем отделам, кухня, окна еды и готовки, ситуация, итоги дня и недели, наставник, итоги группы, список покупок, корзина на сертификат, наклейки, страница для фонда, меню, правила, крупный шрифт и все 10 шагов тура. На каждом шаге проверяется:</p>
   <ul>
     <li>нет горизонтальной прокрутки и ничего не вылезает за край экрана;</li>
     <li>текст не вылезает из кнопок;</li>
@@ -64,7 +64,7 @@
       }
     }
     // текст не должен заезжать под стикер, ценник или наклейку срока
-    const PAIRS = [['.promo', '.nm', '.pic'], ['.product', '.info', '.ptag'], ['.meal', '.name', '.pic'], ['.rowi', '.body', '.st'], ['.rowi', '.body', '.btn']];
+    const PAIRS = [['.promo', '.nm', '.pic'], ['.product', '.info', '.ptag'], ['.meal', '.name', '.pic'], ['.rowi', '.body', ':scope > .st'], ['.rowi', '.body', ':scope > .btn']];
     for (const [box, a, b] of PAIRS) {
       for (const el of d.querySelectorAll(box)) {
         const x = el.querySelector(a), y = el.querySelector(b);
@@ -201,15 +201,19 @@
     await doStep('итоги группы', () => { A().go({ to: 'group' }); A().groupsample(); });
     await doStep('список покупок', () => A().go({ to: 'list' }));
     await doStep('список покупок: парень, туго', () => { A().planset({ k: 'hero', v: 'misha' }); A().planset({ k: 'level', v: 'hard' }); });
+    await doStep('корзина на сертификат', () => A().go({ to: 'cert' }));
+    await doStep('сертификат: большая семья, 10 000 ₽', () => { A().certpreset({ id: 'four' }); A().certn({ t: 'small', d: 3 }); A().certamount({ v: 10000 }); });
+    await doStep('сертификат: не хватает даже на день', () => { A().certamount({ v: 2000 }); w.NNS.app.ui.cert.region = '77000000000'; A().certn({ t: 'grandpa', d: 9 }); });
     await doStep('альбом наклеек', () => A().go({ to: 'album' }));
     await doStep('для фонда', () => A().go({ to: 'fund' }));
     await doStep('крупный шрифт: для фонда', () => A().big());
     await doStep('крупный шрифт: список покупок', () => A().go({ to: 'list' }));
+    await doStep('крупный шрифт: корзина на сертификат', () => A().go({ to: 'cert' }));
     await doStep('крупный шрифт: итоги группы', () => A().go({ to: 'group' }));
     await doStep('крупный шрифт: итоги недели', () => A().go({ to: 'final' }));
     await doStep('крупный шрифт: главная', () => A().go({ to: 'home' }));
     A().big();
-    for (const theme of ['light', 'dark']) for (let n = 1; n <= 9; n++) {
+    for (const theme of ['light', 'dark']) for (let n = 1; n <= 10; n++) {
       const step = `тур, шаг ${n}${theme === 'dark' ? ', тёмная тема' : ''}`;
       f.src = `../index.html?tour=${n}`;
       await new Promise((r) => f.addEventListener('load', r, { once: true }));

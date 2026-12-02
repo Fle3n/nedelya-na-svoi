@@ -421,6 +421,68 @@
     eq(g.froze, 1, 'счётчик заморозки');
   });
 
+  // ---------- корзина на сертификат ----------
+  const C = N.cert;
+  const famOf = (id) => C.PRESETS.find((p) => p.id === id).family;
+  test('корзина на сертификат: во всех регионах в пределах суммы и закрывает все нормы на свой срок', () => {
+    let n = 0;
+    for (const r of N.prices.regions) {
+      for (const amount of [2000, 5000]) {
+        for (const pr of C.PRESETS) {
+          const res = C.make({ region: r.code, amount, family: pr.family });
+          ok(res.cost <= amount, `${r.name}, ${amount}, ${pr.name}: ${res.cost} > ${amount}`);
+          if (!res.days) { ok(res.short > amount, `${r.name}, ${amount}, ${pr.name}: 0 дней, хотя день стоит ${res.short}`); continue; }
+          for (const k of ['kcal', 'prot', 'animal', 'vf']) ok(res.cover[k] >= res.days - 1e-6, `${r.name}, ${amount}, ${pr.name}: ${k} на ${res.cover[k].toFixed(2)} дн. < ${res.days}`);
+          ok(res.items.every((it) => it.q > 0 && G.P[it.pid] && !G.P[it.pid].treat), 'в корзине только нормальная еда');
+          n++;
+        }
+      }
+    }
+    ok(n > 600, 'проверено корзин: ' + n);
+  });
+  test('корзина на сертификат: больше денег — не меньше дней, больше семья — не больше дней', () => {
+    for (const code of ['22000000000', '45000000000', '86000000000']) {
+      let prev = -1;
+      for (const amount of C.AMOUNTS) {
+        const d = C.make({ region: code, amount, family: famOf('mom2') }).days;
+        ok(d >= prev, `${code}: ${amount} ₽ — ${d} дн., меньше чем ${prev}`);
+        prev = d;
+      }
+      const one = C.make({ region: code, amount: 5000, family: { woman: 1 } }).days;
+      const three = C.make({ region: code, amount: 5000, family: famOf('mom2') }).days;
+      const four = C.make({ region: code, amount: 5000, family: famOf('four') }).days;
+      ok(one >= three && three >= four, `${code}: ${one} / ${three} / ${four}`);
+    }
+  });
+  test('корзина на сертификат: скоропортящееся с пометкой, на остаток — запас, а не сладкое', () => {
+    const res = C.make({ region: '22000000000', amount: 10000, family: { man: 1 } });
+    eq(res.days, C.MAX_DAYS);
+    ok(res.month, 'на месяц и больше');
+    for (const it of res.items) {
+      const p = G.P[it.pid];
+      if (p.shelf < res.days) ok(it.note, `${p.name}: нет пометки про срок`);
+    }
+    ok(!res.items.some((it) => ['pechenie', 'shokolad', 'gazirovka', 'lapsha'].includes(it.pid)), 'без сладкого и лапши');
+  });
+  test('корзина на сертификат: «самое дешёвое» сытнее, но без белка из мяса и молочного и без овощей', () => {
+    const res = C.make({ region: '22000000000', amount: 3000, family: famOf('mom2') });
+    ok(res.days >= 5, 'дней ' + res.days);
+    ok(res.cheap.kcal > res.cover.kcal, 'калорий в дешёвой корзине больше');
+    eq(res.cheap.vf, 0, 'овощей и фруктов в дешёвой нет');
+    eq(res.cheap.animal, 0, 'животного белка в дешёвой нет');
+    ok(res.cheap.cost <= 3000, 'дешёвая корзина тоже в пределах суммы');
+    ok(res.recipes.length >= 5, 'из корзины можно приготовить блюда игры: ' + res.recipes.length);
+    ok(/Хватит на \d/.test(C.asText(res, 'Нижегородская область')), 'текст для мессенджера');
+    eq(C.daysText(8.5), '8,5 дня'); eq(C.daysText(1), '1 день'); eq(C.daysText(12), '12 дней');
+  });
+  test('корзина на сертификат: пустая семья или нулевая сумма — без ошибок', () => {
+    eq(C.make({ region: RF, amount: 3000, family: {} }).days, 0);
+    eq(C.make({ region: RF, amount: 0, family: famOf('mom2') }).days, 0);
+    const tiny = C.make({ region: '77000000000', amount: 100, family: famOf('four') });
+    eq(tiny.days, 0);
+    ok(tiny.short > 100, 'сколько стоит день: ' + tiny.short);
+  });
+
   // ---------- QR-код для плаката наставника ----------
   // Эталон — матрицы библиотеки python-qrcode (уровень M, режим байтов, та же маска).
   // Ряды записаны шестнадцатеричными числами: 1 — тёмный модуль.
